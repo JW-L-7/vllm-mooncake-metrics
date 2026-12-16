@@ -2,7 +2,7 @@
 
 | 采集对象 | 接口 | 资料 |
 | --- | --- | --- |
-| PD 实例的各个 rank | 每个 rank 的 `/metrics` | [153 个指标名](./pd-ranks/metrics-final.txt) |
+| PD 实例的各个 rank | 每个 rank 的 `/metrics` | [153 个指标的说明](./pd-ranks/pd_metrics.md)和[原始清单](./pd-ranks/metrics-final.txt) |
 | Mooncake Store Master（`mooncake_master`） | `:9003/metrics` | [136 个指标的说明](./mooncake-master/mooncake_metrics.md)和[采集快照](./mooncake-master/metrics.txt) |
 
 ## 如何查阅
