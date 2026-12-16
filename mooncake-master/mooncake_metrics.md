@@ -1,6 +1,6 @@
 # Mooncake Store Master 指标说明
 
-**采集对象**　`GET http://localhost:9003/metrics` · [原始快照](./metrics.txt) · 136 个指标名（114 个 counter、22 个 gauge），按名称和标签去重后共 262 条时间序列。
+**采集对象**　`GET http://localhost:9003/metrics` · [原始快照](./metrics.txt) · 136 个指标名（114 个 counter、22 个 gauge），按指标名和标签组合统计，共有 262 条时间序列。
 
 **版本依据**　`mooncake_build_info` 报告 `display_version="0.3.13 (git: 78566d45)"`。下文按 [Mooncake 提交 78566d45](https://github.com/kvcache-ai/Mooncake/tree/78566d459c140956fd15606e102132b1acc83eec) 核对，`version="2.0.0"` 用于 Store RPC 兼容性判断。文中的默认参数和代码分支只描述这一提交，快照未提供运行时配置。[版本定义][V7-19] [官方监控文档][obs]
 
@@ -11,7 +11,6 @@
 | 内存池 | 64 个不同的 `segment`，每段 70 GiB，共 **4,480 GiB（4.375 TiB）** | 64 段的容量之和与 Master 总容量 4,810,363,371,520 B 一致。每段已分配值均为 0，池内存使用率为 **0%**。 |
 | 对象与查询 | Key 数、内存和文件缓存对象数、`total_get_nums_` 均为 0 | 采样时 Master 没有计入对象。查询分母为 0，**无法计算命中率**，也无法据此判断 vLLM 的前缀缓存效果。 |
 | 客户端与后台活动 | 活跃客户端 64，挂载和重挂载各 64 次，Ping 和 FetchTasks 各 45,163 次 | Master 收到过心跳和任务轮询。空轮询也计数，这些请求量不能当成 KV 读写量。客户端、段和物理节点是不同的统计单位。 |
-| 原文重复 | 第 400–402 行和 403–405 行均为 `master_batch_put_end_items_total`，值均为 0 | 同名同标签只列一次，不相加。对应版本的[导出代码][M1940-1946]只列出一次，单凭文件无法判断重复来源。[Prometheus 格式规范][prom]要求名称与标签组合唯一。 |
 
 **查阅顺序**　[容量与对象](#capacity) · [读写与删除](#rw) · [挂载与心跳](#clients) · [复制与迁移](#replica) · [任务](#tasks) · [批量调用](#batch) · [缓存复用](#cache) · [驱逐与暂存](#eviction) · [SSD 回迁](#promotion) · [版本与高可用](#ha)
 
@@ -196,7 +195,7 @@ Master 在生成响应时[刷新存储快照][A547-554]，把内存与 NoF 的�
 | `master_batch_put_end_requests_total` | counter · 批 | 0 | 每批写入完成通知计一次。此时 Master 才逐项验证写入状态并尝试提交，未调用提交的写入不会贡献此值。 | [RPC][R536-573] [处理][S5095-5107] [更新][R749-787] |
 | `master_batch_put_end_failures_total` | counter · 批 | 0 | 批内所有提交项都返回错误时加一，例如提交时所有对象均已不存在。需要结合开始阶段及提交时的错误排查。 | [RPC][R536-573] [处理][S5095-5107] [更新][R749-787] |
 | `master_batch_put_end_partial_successes_total` | counter · 批 | 0 | 仅部分对象提交成功时加一。该批可同时包含已生效和被拒的对象，不能把整批视为同一个事务结果。 | [RPC][R536-573] [处理][S5095-5107] [更新][R749-787] |
-| `master_batch_put_end_items_total` | counter · 项 | 0 | 累计输入的 `ObjectMeta` 条目数，每次调用加列表长度。原文件第 400–405 行重复，本表保留一个值。 | [RPC][R536-573] [处理][S5095-5107] [更新][R749-787] |
+| `master_batch_put_end_items_total` | counter · 项 | 0 | 累计输入的 `ObjectMeta` 条目数，每次调用加列表长度。 | [RPC][R536-573] [处理][S5095-5107] [更新][R749-787] |
 | `master_batch_put_end_failed_items_total` | counter · 项 | 0 | 按返回错误的提交条目累计，包括全失败批和部分成功批。写入方不匹配或没有待提交的写入都可能使条目失败。 | [RPC][R536-573] [处理][S5095-5107] [更新][R749-787] |
 
 ### 6.7 批量撤销写入
@@ -351,7 +350,6 @@ Master 在生成响应时[刷新存储快照][A547-554]，把内存与 NoF 的�
 [M1510-1518]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/mooncake-store/src/master_metric_manager.cpp#L1510-L1518
 [M17-498]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/mooncake-store/src/master_metric_manager.cpp#L17-L498
 [M1825-2000]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/mooncake-store/src/master_metric_manager.cpp#L1825-L2000
-[M1940-1946]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/mooncake-store/src/master_metric_manager.cpp#L1940-L1946
 [M2010-2068]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/mooncake-store/src/master_metric_manager.cpp#L2010-L2068
 [M488-497]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/mooncake-store/src/master_metric_manager.cpp#L488-L497
 [M548-561]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/mooncake-store/src/master_metric_manager.cpp#L548-L561
@@ -513,7 +511,6 @@ Master 在生成响应时[刷新存储快照][A547-554]，把内存与 NoF 的�
 [nof]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/docs/source/deployment/mooncake-store-deployment-guide.md?plain=1#L897-L910
 [obs]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/docs/source/getting_started/observability.md?plain=1#L24-L171
 [offload]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/docs/source/deployment/mooncake-store-deployment-guide.md?plain=1#L670-L688
-[prom]: https://prometheus.io/docs/instrumenting/exposition_formats/
 [ssd]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/docs/source/design/store/ssd-offload.md?plain=1#L59-L133
 [store]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/docs/source/design/store/mooncake-store.md?plain=1#L356-L448
 [tasks]: https://github.com/kvcache-ai/Mooncake/blob/78566d459c140956fd15606e102132b1acc83eec/docs/source/getting_started/observability.md?plain=1#L89-L98
